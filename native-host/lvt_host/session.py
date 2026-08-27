@@ -65,7 +65,6 @@ class Session:
         self._epoch = 0
         self._origin = 0.0
         self.awaiting_asr = False
-        self.asr_live = False
         self.wait_full = False
         self.asr_done = False
 
@@ -118,7 +117,6 @@ class Session:
                 if asr_mode:
                     self.awaiting_asr = True
                     self.wait_full = bool(wait_full)
-                    self.asr_live = False
                     self.asr_done = False
                     self.state = BUFFERING
                     self.reason = "waiting for asr file"
@@ -132,7 +130,6 @@ class Session:
                 return StartResult(self.state, self.reason, gate)
 
             self.awaiting_asr = False
-            self.asr_live = False
             self.wait_full = False
             self.asr_done = True
             self._pending = list(cues)
@@ -233,9 +230,6 @@ class Session:
         with self._lock:
             if self.state in {STOPPED, SKIPPED, ERROR}:
                 return TickResult(self.state, False, self.reason, [])
-            if self.asr_live:
-                due = [u for u in self.utterances if u.ready and u.start <= playhead + self.lead_s]
-                return TickResult(self.state if self.state != STOPPED else PLAYING, False, "asr live", due)
             if self.state == BUFFERING:
                 return TickResult(BUFFERING, True, self.reason or "waiting for start buffer", [])
 

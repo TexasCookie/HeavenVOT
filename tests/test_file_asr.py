@@ -212,7 +212,6 @@ def test_wait_full_stays_paused_until_job_done():
         wait_full=True,
     )
     assert session.on_playhead(0.0).pause_player is True
-    assert session.asr_live is False
     session.add_cues([Cue(0.0, 2.0, "a", "en"), Cue(2.0, 2.0, "b", "en")])
     session.process_pending(MapTranslator(), ToneSynthesizer())
     assert session.state == BUFFERING

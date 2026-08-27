@@ -169,6 +169,14 @@ async function harvestMedia() {
       vid = new URLSearchParams(location.search).get("v") || "";
     } catch (err) {}
   }
+  var isLive = false;
+  try {
+    if (pr && pr.videoDetails && pr.videoDetails.isLive) isLive = true;
+    if (player && player.getVideoData) {
+      var liveData = player.getVideoData();
+      if (liveData && liveData.isLive) isLive = true;
+    }
+  } catch (err) {}
   var audioUrl = session.audioUrl || "";
   var urls = [];
   if (session.audioUrls && session.audioUrls.length) urls = session.audioUrls.slice();
@@ -222,6 +230,7 @@ async function harvestMedia() {
     visitorData: visitor,
     poToken: poToken,
     clientName: session.clientName || "web",
+    isLive: isLive,
   };
 }
 
@@ -249,7 +258,6 @@ function injectYouTubeTab(tabId) {
         prefix + "mixer.js",
         prefix + "player-button.js",
         prefix + "captions.js",
-        prefix + "asr-audio.js",
         prefix + "content.js",
       ],
     })
@@ -335,6 +343,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         audioUrls: intercepted ? [intercepted] : [],
         poToken: potOf(intercepted),
         visitorData: "",
+        isLive: false,
       });
       return true;
     }
@@ -359,6 +368,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           visitorData: harvested.visitorData || "",
           poToken: harvested.poToken || potOf(audioUrl) || potOf(intercepted),
           clientName: harvested.clientName || "web",
+          isLive: !!harvested.isLive,
         });
       })
       .catch(function () {
@@ -368,6 +378,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           audioUrls: intercepted ? [intercepted] : [],
           poToken: potOf(intercepted),
           visitorData: "",
+          isLive: false,
         });
       });
     return true;
@@ -450,39 +461,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       state.activeTabId = null;
     }
     sendResponse({ ok: true });
-    return true;
-  }
-  if (message.type === "lvt-transcribe") {
-    if (!state.httpBase) {
-      sendResponse({ ok: false, error: "no host" });
-      return true;
-    }
-    const headers = { "X-Audio-Start": String(message.startAt || 0), "Content-Type": "audio/wav" };
-    if (message.lang) headers["X-Audio-Lang"] = String(message.lang);
-    let body = message.audio;
-    if (!body && typeof message.audioB64 === "string" && message.audioB64) {
-      const raw = atob(message.audioB64);
-      const bytes = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-      body = bytes;
-    }
-    if (!body) {
-      sendResponse({ ok: false, error: "empty_audio" });
-      return true;
-    }
-    fetch(state.httpBase + "/v1/session/transcribe", {
-      method: "POST",
-      headers: headers,
-      body: body,
-    })
-      .then(function (res) {
-        return res.json().then(function (body) {
-          sendResponse({ ok: res.ok, body: body });
-        });
-      })
-      .catch(function (err) {
-        sendResponse({ ok: false, error: String(err && err.message ? err.message : err) });
-      });
     return true;
   }
   return false;

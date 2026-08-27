@@ -29,14 +29,14 @@
     },
     {
       "matches": ["https://www.youtube.com/*", "https://youtube.com/*"],
-      "js": ["policy.js", "mixer.js", "player-button.js", "captions.js", "asr-audio.js", "content.js"],
+      "js": ["policy.js", "mixer.js", "player-button.js", "captions.js", "content.js"],
       "css": ["player-button.css"],
       "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["injected.js", "asr-audio.js", "session-hook.js"],
+      "resources": ["injected.js", "session-hook.js"],
       "matches": ["https://www.youtube.com/*", "https://youtube.com/*"]
     }
   ]

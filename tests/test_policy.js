@@ -27,8 +27,13 @@ const holdDuringAd = policy.ownedPlayback({ pause_player: false, reason: "" }, t
 assert.strictEqual(holdDuringAd.action, "none");
 assert.strictEqual(holdDuringAd.wePaused, true);
 
-const asrLiveFlag = policy.ownedPlayback({ pause_player: true, reason: "asr live" }, false, false, true, false);
-assert.strictEqual(asrLiveFlag.action, "none");
+const hostPauseWins = policy.ownedPlayback({ pause_player: true, reason: "playhead reached unready utterance" }, false, false, true, false);
+assert.strictEqual(hostPauseWins.action, "pause");
+assert.strictEqual(hostPauseWins.wePaused, true);
+
+assert.strictEqual(policy.isLiveBroadcast({ isLive: true }, "/watch"), true);
+assert.strictEqual(policy.isLiveBroadcast({ isLive: false }, "/watch"), false);
+assert.strictEqual(policy.isLiveBroadcast({}, "/live/abc"), true);
 
 assert.strictEqual(policy.shouldStartUtterance(10, 10.1, false), true);
 assert.strictEqual(policy.shouldStartUtterance(10, 10.1, true), false);

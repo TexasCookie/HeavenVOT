@@ -2,7 +2,7 @@
 feature: local-video-translate
 stage: implement
 created: 2026-08-18T22:20:00Z
-updated: 2026-08-18T20:10:00Z
+updated: 2026-08-27T17:20:00Z
 upstream:
   - rfc
 ---
@@ -37,6 +37,12 @@ Old report claimed ready pause-if-behind while `add_cues` cleared `awaiting_asr`
 Old enable set `skip_download` on intercept URL and ignored fetch errors → eternal `downloading`. Now enable never skips yt-dlp; intercept fail POSTs `/v1/session/need-file` (kick source or `audio_download_failed`). No live tap.
 
 ## Evolution Log
+
+### 2026-08-27 -- grill audit of shipped 0.2.0
+- Combat enable still injected the live tap stack (`MediaRecorder` / `captureStream` / PCM `ScriptProcessor`, `LVT_ASR_START`, `lvt-transcribe`) even though `runToggle` no longer called it. Deleted from `injected.js`, `content.js`, `background.js`, and both manifests. `asr-audio.js` stays as a unit-tested helper only.
+- Enable posted `/v1/session/need-file` only after an intercept URL failed. No intercept now posts need-file so the host errors if yt-dlp never claimed a file.
+- `session.on_playhead` / `ownedPlayback` still skipped pause when reason was `asr live`. That bypass is gone; ready mode always pause-if-behind.
+- Enable refuses a live broadcast (`videoDetails.isLive` / `/live/`) with `только VOD`. Watch VOD of a former livestream is unchanged.
 
 ### 2026-08-19 -- leftover transcribe fail + HTTP full mode
 - `/v1/session/transcribe` now uses `fail_file` so a dead tap POST cannot kill a claimed file session.

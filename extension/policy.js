@@ -20,6 +20,13 @@
     return sessionLive ? "stop" : "refuse";
   }
 
+  function isLiveBroadcast(media, pathname) {
+    if (media && media.isLive) return true;
+    var path = String(pathname || "");
+    if (path.indexOf("/live/") === 0) return true;
+    return false;
+  }
+
   function shouldStartUtterance(start, playhead, paused) {
     if (paused) return false;
     var when = Number(start);
@@ -31,7 +38,7 @@
 
   function ownedPlayback(tick, mediaPaused, wePaused, enabled, adPlaying) {
     if (!enabled || !tick) return { action: "none", wePaused: Boolean(wePaused) };
-    var hostWantsPause = Boolean(tick.pause_player) && tick.reason !== "asr live";
+    var hostWantsPause = Boolean(tick.pause_player);
     if (hostWantsPause) {
       if (!mediaPaused) return { action: "pause", wePaused: true };
       return { action: "none", wePaused: Boolean(wePaused) };
@@ -49,6 +56,7 @@
     originalGain: originalGain,
     shouldSilenceForAd: shouldSilenceForAd,
     sessionActionForRate: sessionActionForRate,
+    isLiveBroadcast: isLiveBroadcast,
     shouldStartUtterance: shouldStartUtterance,
     ownedPlayback: ownedPlayback,
     defaultOriginalGain: 0.25,
