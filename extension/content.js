@@ -10,12 +10,9 @@
   let settings = { targetLang: "ru", originalGain: 0.25, playMode: "ready" };
   let scheduled = new Set();
   let playing = [];
-  let asrActive = false;
-  let asrListener = null;
   let wePaused = false;
   let ttsCtx = null;
   let ttsGen = 0;
-  let asrReady = false;
 
   function isWatchPage() {
     return location.pathname === "/watch";
@@ -34,9 +31,7 @@
     return !!(player && player.classList.contains("ad-showing"));
   }
 
-  const HOOK_VER = "025";
-  let asrHttpBase = "";
-  let asrChunks = 0;
+  const HOOK_VER = "026";
 
   function pageUrl(name) {
     const nested = chrome.runtime.getManifest().background.service_worker.indexOf("/") !== -1;
@@ -68,18 +63,12 @@
       "#lvt-page-hook, #lvt-asr-audio, #lvt-session-hook, [id^='lvt-page-hook-'], [id^='lvt-asr-audio-'], [id^='lvt-session-hook-']"
     );
     for (let i = 0; i < stale.length; i++) {
-      if (
-        stale[i].id === "lvt-page-hook-" + HOOK_VER ||
-        stale[i].id === "lvt-asr-audio-" + HOOK_VER ||
-        stale[i].id === "lvt-session-hook-" + HOOK_VER
-      ) {
+      if (stale[i].id === "lvt-page-hook-" + HOOK_VER || stale[i].id === "lvt-session-hook-" + HOOK_VER) {
         continue;
       }
       stale[i].remove();
     }
     return injectScript("lvt-session-hook-" + HOOK_VER, "session-hook.js").then(function () {
-      return injectScript("lvt-asr-audio-" + HOOK_VER, "asr-audio.js");
-    }).then(function () {
       return injectScript("lvt-page-hook-" + HOOK_VER, "injected.js");
     });
   }
@@ -154,7 +143,6 @@
   }
 
   async function onToggle() {
-    window.postMessage({ type: "LVT_ASR_UNLOCK" }, "*");
     setButtonState(enabled ? "…" : "…");
     try {
       await runToggle();
@@ -200,6 +188,10 @@
     try {
       mediaInfo = (await chrome.runtime.sendMessage({ type: "lvt-media" })) || mediaInfo;
     } catch (err) {}
+    if (policy.isLiveBroadcast(mediaInfo, location.pathname)) {
+      setButtonState("только VOD");
+      return;
+    }
     if ((!mediaInfo.audioUrl && !(mediaInfo.audioUrls && mediaInfo.audioUrls.length)) || !mediaInfo.poToken) {
       try {
         const t2 = Number(video.currentTime);
@@ -212,6 +204,10 @@
         const again = await chrome.runtime.sendMessage({ type: "lvt-media" });
         if (again) mediaInfo = Object.assign(mediaInfo, again);
       } catch (err) {}
+    }
+    if (policy.isLiveBroadcast(mediaInfo, location.pathname)) {
+      setButtonState("только VOD");
+      return;
     }
     const videoId =
       (captions && captions.pickVideoId
@@ -270,23 +266,22 @@
     await chrome.runtime.sendMessage({ type: "lvt-claim-tab" });
     enabled = true;
     wePaused = false;
-    asrReady = false;
     ttsGen += 1;
     setButtonState("качаю…");
     ensureTtsContext();
     attachMixer(video);
+    const httpBase = status.httpBase;
+    let settled = false;
+    function askNeedFile() {
+      if (settled) return;
+      settled = true;
+      fetch(httpBase + "/v1/session/need-file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      }).catch(function () {});
+    }
     if (mediaInfo.audioUrl || (mediaInfo.audioUrls && mediaInfo.audioUrls.length)) {
-      const httpBase = status.httpBase;
-      let settled = false;
-      function askNeedFile() {
-        if (settled) return;
-        settled = true;
-        fetch(httpBase + "/v1/session/need-file", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-        }).catch(function () {});
-      }
       const fetchTimer = setTimeout(askNeedFile, 18000);
       chrome.runtime.sendMessage(
         {
@@ -306,6 +301,8 @@
           askNeedFile();
         }
       );
+    } else {
+      askNeedFile();
     }
     startPolling(status.httpBase, video);
   }
@@ -353,76 +350,6 @@
       } catch (err) {}
     }
     return { cues: [], sourceLang: "" };
-  }
-
-  function markAsr(label) {
-    if (!asrActive) return;
-    if (label === "Выкл") asrReady = true;
-    if (asrReady && label !== "нет ASR-звука") {
-      setButtonState("Выкл");
-      return;
-    }
-    setButtonState(label);
-  }
-
-  function postTranscribe(startAt, buf) {
-    const headers = {
-      "Content-Type": "audio/wav",
-      "X-Audio-Start": String(startAt || 0),
-    };
-    return fetch(asrHttpBase + "/v1/session/audio-file", {
-      method: "POST",
-      headers: headers,
-      body: buf,
-    }).then(function (res) {
-      return res.json().then(function (body) {
-        return { ok: res.ok, body: body };
-      });
-    }).catch(function () {
-      const pack = globalThis.LvtAsrAudio ? globalThis.LvtAsrAudio.toBase64(buf) : "";
-      return new Promise(function (resolve) {
-        chrome.runtime.sendMessage({ type: "lvt-transcribe", startAt: startAt || 0, audioB64: pack }, function (res) {
-          if (chrome.runtime.lastError) resolve({ ok: false });
-          else resolve(res || { ok: false });
-        });
-      });
-    }).then(function (res) {
-      if (res && res.ok && res.body && res.body.added > 0) markAsr("Выкл");
-    });
-  }
-
-  function startAsrCapture(httpBase) {
-    stopAsrCapture();
-    asrActive = true;
-    asrHttpBase = httpBase || "";
-    asrChunks = 0;
-    asrListener = function (event) {
-      if (event.source !== window || !event.data) return;
-      if (event.data.type === "LVT_ASR_STATUS") {
-        if (!event.data.ok) markAsr("нет ASR-звука");
-        return;
-      }
-      if (event.data.type !== "LVT_ASR_CHUNK" || !enabled) return;
-      if (event.data.silent) return;
-      const buf = event.data.buffer;
-      if (!buf || !buf.byteLength) return;
-      postTranscribe(event.data.startAt || 0, buf);
-    };
-    window.addEventListener("message", asrListener);
-    return injectPageHook().then(function () {
-      window.postMessage({ type: "LVT_ASR_START" }, "*");
-    });
-  }
-
-  function stopAsrCapture() {
-    asrActive = false;
-    asrHttpBase = "";
-    asrChunks = 0;
-    window.postMessage({ type: "LVT_ASR_STOP" }, "*");
-    if (asrListener) {
-      window.removeEventListener("message", asrListener);
-      asrListener = null;
-    }
   }
 
   function attachMixer(video) {
@@ -550,11 +477,9 @@
   async function stopSession(reason) {
     enabled = false;
     wePaused = false;
-    asrReady = false;
     ttsGen += 1;
     const media = videoEl();
     if (media && !graph) media.volume = 1;
-    stopAsrCapture();
     stopPolling();
     scheduled = new Set();
     playing = mixer.stopSources(playing);

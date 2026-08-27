@@ -70,6 +70,11 @@ def test_start_buffer_then_play():
     assert tick.ready[0].target_text == "Привет друзья"
 
 
+def test_session_has_no_live_tap_bypass():
+    session = Session()
+    assert not hasattr(session, "asr_live")
+
+
 def test_pause_when_playhead_reaches_unready_cue():
     session = Session(start_buffer_s=1.0)
     translator = MapTranslator(_mapping())
